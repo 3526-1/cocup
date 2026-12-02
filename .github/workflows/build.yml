@@ -1,0 +1,53 @@
+name: Build iOS IPA on Mobile
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip project archive
+        run: |
+          unzip -o CunGuRiJi_iOS_2026_TH19_Project.zip -x ".github/*"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+
+      - name: Generate iOS runner & restore custom configs
+        run: |
+          mkdir -p /tmp/custom_ios
+          cp ios/Runner/Info.plist /tmp/custom_ios/Info.plist
+          cp ios/Runner/Runner.entitlements /tmp/custom_ios/Runner.entitlements
+          cp ios/Runner/AppDelegate.swift /tmp/custom_ios/AppDelegate.swift
+          flutter create --platforms=ios --org com.runrpa --project-name cungu_riji .
+          cp /tmp/custom_ios/Info.plist ios/Runner/Info.plist
+          cp /tmp/custom_ios/Runner.entitlements ios/Runner/Runner.entitlements
+          cp /tmp/custom_ios/AppDelegate.swift ios/Runner/AppDelegate.swift
+
+      - name: Install dependencies & CocoaPods
+        run: |
+          flutter pub get
+          cd ios && pod install && cd ..
+
+      - name: Build iOS Release (No Codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package .ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          zip -qry CunGuRiJi_iOS_2026_TH19.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CunGuRiJi_iOS_2026_TH19_IPA
+          path: CunGuRiJi_iOS_2026_TH19.ipa
